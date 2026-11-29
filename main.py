@@ -42,8 +42,9 @@ class Vehicle:
             (self.x, self.y, self.width, self.height)
         )
 class Intersection:
-    def __init__(self, vehicles):
+    def __init__(self, vehicles, traffic_light):
         self.vehicles = vehicles
+        self.traffic_light = traffic_light
     def update(self):
         for vehicle in self.vehicles:
             vehicle.move()
@@ -58,12 +59,27 @@ class Intersection:
                 pygame.draw.rect(screen, (255, 255, 255), (398, y, 4, 20))
         for vehicle in self.vehicles:
             vehicle.draw(screen)
+        self.traffic_light.draw(screen)
+class TrafficLight:
+    def __init__(self,x,y):
+        self.x = x
+        self.y = y
+        self.state = "red"
+    def draw(self,screen):
+        pygame.draw.rect(screen, (30, 30, 30), (self.x, self.y, 30, 70))
+        red = (255, 0, 0) if self.state == "red" else (80, 0, 0)
+        yellow = (255, 255, 0) if self.state == "yellow" else (80, 80, 0)
+        green = (0, 255, 0) if self.state == "green" else (0, 80, 0)
+        pygame.draw.circle(screen, red , (self.x + 15, self.y + 12), 8)
+        pygame.draw.circle(screen, yellow , (self.x + 15, self.y + 35), 8)
+        pygame.draw.circle(screen, green, (self.x + 15, self.y + 58), 8)
 running=True
 cars=[
     Vehicle(150,250,2,"right"),
     Vehicle(250,250,3,"left"),
     Vehicle(350,450,4,"up")]
-intersection = Intersection(cars)
+traffic_light = TrafficLight(500,150)
+intersection = Intersection(cars, traffic_light)
 while running:
     for event in pygame.event.get():
         if event.type == pygame.QUIT:

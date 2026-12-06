@@ -42,9 +42,25 @@ class Vehicle:
             (self.x, self.y, self.width, self.height)
         )
 class Intersection:
-    def __init__(self, vehicles, traffic_light):
-        self.vehicles = vehicles
+    def __init__(self,traffic_light):
+        self.vehicles = []
+        self.lanes = {
+            "up": [],
+            "down": [],
+            "left": [],
+            "right": []
+            }
         self.traffic_light = traffic_light
+    def add_vehicle(self, vehicle):
+        if vehicle.direction in self.lanes:
+            self.vehicles.append(vehicle)
+            self.lanes[vehicle.direction].append(vehicle)
+        self.vehicles.append(vehicle)
+        self.lanes[vehicle.direction].append(vehicle)
+    def get_vehicle_count(self):
+        return len(self.vehicles)
+    def get_lane_count(self, direction):
+        return len(self.lanes[direction])
     def update(self):
         for vehicle in self.vehicles:
             vehicle.move()
@@ -73,13 +89,19 @@ class TrafficLight:
         pygame.draw.circle(screen, red , (self.x + 15, self.y + 12), 8)
         pygame.draw.circle(screen, yellow , (self.x + 15, self.y + 35), 8)
         pygame.draw.circle(screen, green, (self.x + 15, self.y + 58), 8)
+    def change_state(self, new_state):
+        if new_state in ["red", "yellow", "green"]:
+            self.state = new_state
+    def get_state(self):
+        return self.state
 running=True
-cars=[
-    Vehicle(150,250,2,"right"),
-    Vehicle(250,250,3,"left"),
-    Vehicle(350,450,4,"up")]
 traffic_light = TrafficLight(500,150)
-intersection = Intersection(cars, traffic_light)
+intersection = Intersection(traffic_light)
+intersection.add_vehicle(Vehicle(150, 250, 2, "right"))
+intersection.add_vehicle(Vehicle(250, 250, 3, "left"))
+intersection.add_vehicle(Vehicle(350, 450, 4, "up"))
+print(len(intersection.vehicles))
+print(traffic_light.get_state())
 while running:
     for event in pygame.event.get():
         if event.type == pygame.QUIT:

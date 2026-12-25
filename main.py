@@ -64,6 +64,7 @@ class Intersection:
         self.traffic_light = traffic_light
         self.spawn_timer = 0
         self.spawn_interval = 90
+        self.font = pygame.font.SysFont("Arial", 20)
 
     def add_vehicle(self, vehicle):
         if vehicle.direction in self.lanes:
@@ -138,6 +139,20 @@ class Intersection:
 
     def get_lane_count(self, direction):
         return len(self.lanes[direction])
+    
+    def get_queue_count(self, direction):
+        count = 0
+        for vehicle in self.lanes[direction]:
+            if vehicle.speed <= 0.5:
+                if direction == "right" and vehicle.x <= 265:
+                    count += 1
+                elif direction == "left" and vehicle.x >= 485:
+                    count += 1
+                elif direction == "down" and vehicle.y <= 165:
+                    count += 1
+                elif direction == "up" and vehicle.y >= 385:
+                    count += 1
+        return count
 
     def is_inside_intersection(self, vehicle):
         return (
@@ -202,9 +217,19 @@ class Intersection:
             self.is_inside_intersection(vehicle)
             for vehicle in self.vehicles
         )
-
-        self.traffic_light.update(intersection_clear)
-
+        horizontal_queue = (
+            self.get_queue_count("left")
+            + self.get_queue_count("right")
+        )
+        vertical_queue = (
+            self.get_queue_count("up")
+            + self.get_queue_count("down")
+    )
+        self.traffic_light.update(
+            intersection_clear,
+            horizontal_queue,
+            vertical_queue
+        )        
         for vehicle in self.vehicles:
             gap = self.get_gap_ahead(vehicle)
 
@@ -253,6 +278,16 @@ class Intersection:
             vehicle.draw(screen)
 
         self.traffic_light.draw(screen)
+        directions = ["left", "right", "up", "down"]
+        for i, direction in enumerate(directions):
+            count = self.get_queue_count(direction)
+
+            text = self.font.render(
+                f"{direction.capitalize()} Queue: {count}",
+                True,
+                (255, 255, 255)
+            )
+            screen.blit(text, (10, 10 + i * 25))
 
 class TrafficLight:
     def __init__(self, x, y):
@@ -262,26 +297,32 @@ class TrafficLight:
         self.timer = 0
 
         self.phase_durations = {
-            "horizontal_green": 300,
+            "horizontal_green": 180,
             "horizontal_yellow": 60,
             "all_red_after_horizontal": 30,
-            "vertical_green": 300,
+            "vertical_green": 180,
             "vertical_yellow": 60,
             "all_red_after_vertical": 30
         }
 
-    def update(self, intersection_clear):
+    def update(self, intersection_clear, horizontal_queue, vertical_queue):
+        if self.timer == 0:
+            if self.phase == "horizontal_green":
+                self.phase_durations["horizontal_green"] = max(
+                    180, min(horizontal_queue * 60, 600)
+                )
+            elif self.phase == "vertical_green":
+                self.phase_durations["vertical_green"] = max(
+                    180, min(vertical_queue * 60, 600)
+                )
         self.timer += 1
-
         if self.timer >= self.phase_durations[self.phase]:
-
             if self.phase in [
                 "all_red_after_horizontal",
                 "all_red_after_vertical"
             ]:
                 if not intersection_clear:
                     return
-
             phases = [
                 "horizontal_green",
                 "horizontal_yellow",
@@ -294,7 +335,6 @@ class TrafficLight:
             current = phases.index(self.phase)
             self.phase = phases[(current + 1) % len(phases)]
             self.timer = 0
-
     def get_state(self, direction):
         if direction in ["left", "right"]:
             if self.phase == "horizontal_green":

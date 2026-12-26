@@ -1,5 +1,7 @@
 import pygame
 import random
+import csv
+random.seed(42)
 pygame.init()
 screen = pygame.display.set_mode((800, 600))
 pygame.display.set_caption("Traffic Simulator")
@@ -12,6 +14,8 @@ class Vehicle:
         self.speed=speed
         self.direction=direction
         self.safe_distance = 60
+        self.waiting_frames = 0
+        self.counted = False
         if direction == "up" or direction == "down":
             self.width = 25
             self.height = 50
@@ -49,6 +53,9 @@ class Vehicle:
 class Intersection:
     def __init__(self, traffic_light):
         self.vehicles = []
+        self.total_vehicles_passed = 0
+        self.total_queue_sum = 0
+        self.queue_samples = 0
         self.lanes = {
             "up": [],
             "down": [],
@@ -154,6 +161,21 @@ class Intersection:
                     count += 1
         return count
 
+    def get_total_queue(self):
+        total = 0
+        for direction in ["right", "left", "up", "down"]:
+            total += self.get_queue_count(direction)
+        return total
+
+    def get_average_wait(self):
+        if len(self.vehicles) == 0:
+            return 0
+        total_wait = 0
+        for vehicle in self.vehicles:
+            total_wait += vehicle.waiting_frames
+        average_frames = total_wait / len(self.vehicles)
+        return average_frames / 60
+
     def is_inside_intersection(self, vehicle):
         return (
             vehicle.x < 475
@@ -211,7 +233,28 @@ class Intersection:
                 return vehicle.y - 385
 
         return None
-
+    def get_average_queue(self):
+        if self.queue_samples == 0:
+            return 0
+        return self.total_queue_sum / self.queue_samples    
+    def save_results(self):
+        with open("traffic_results.csv", "a", newline="") as file:
+            writer = csv.writer(file)
+            if file.tell() == 0:
+                writer.writerow([
+                    "Mode",
+                    "Spawn Interval",
+                    "Average Wait (s)",
+                    "Average Queue",
+                    "Vehicles Passed"
+                ])
+            writer.writerow([
+                self.traffic_light.mode,
+                self.spawn_interval,
+                round(self.get_average_wait(), 2),
+                round(self.get_average_queue(), 2),
+                self.total_vehicles_passed
+            ])
     def update(self):
         intersection_clear = not any(
             self.is_inside_intersection(vehicle)
@@ -230,9 +273,23 @@ class Intersection:
             horizontal_queue,
             vertical_queue
         )        
+        self.total_queue_sum += self.get_total_queue()
+        self.queue_samples += 1
         for vehicle in self.vehicles:
             gap = self.get_gap_ahead(vehicle)
-
+            if not vehicle.counted and not self.is_inside_intersection(vehicle):
+                if vehicle.direction == "right" and vehicle.x >= 475:
+                    vehicle.counted = True
+                    self.total_vehicles_passed += 1
+                elif vehicle.direction == "left" and vehicle.x + vehicle.width <= 325:
+                    vehicle.counted = True
+                    self.total_vehicles_passed += 1
+                elif vehicle.direction == "down" and vehicle.y >= 375:
+                    vehicle.counted = True
+                    self.total_vehicles_passed += 1
+                elif vehicle.direction == "up" and vehicle.y + vehicle.height <= 225:
+                    vehicle.counted = True
+                    self.total_vehicles_passed += 1
             if gap is None or gap >= vehicle.safe_distance:
                 speed = vehicle.max_speed
             elif gap <= 0:
@@ -249,7 +306,10 @@ class Intersection:
                 speed = min(speed, signal_gap)
 
             vehicle.speed = speed
+            if vehicle.speed <= 0.5:
+                vehicle.waiting_frames += 1
             vehicle.move()
+
 
         self.spawn_timer += 1
 
@@ -260,42 +320,60 @@ class Intersection:
     def draw(self, screen):
         pygame.draw.rect(screen, (50, 50, 50), (0, 225, 800, 150))
         pygame.draw.rect(screen, (50, 50, 50), (325, 0, 150, 600))
-
         pygame.draw.line(screen, (255, 255, 255), (320, 245), (320, 285), 4)
         pygame.draw.line(screen, (255, 255, 255), (480, 295), (480, 335), 4)
         pygame.draw.line(screen, (255, 255, 255), (325, 220), (375, 220), 4)
         pygame.draw.line(screen, (255, 255, 255), (425, 380), (465, 380), 4)
-
         for x in range(0, 800, 40):
             if x < 325 or x > 475:
                 pygame.draw.rect(screen, (255, 255, 255), (x, 298, 20, 4))
-
         for y in range(0, 600, 40):
             if y < 225 or y > 375:
                 pygame.draw.rect(screen, (255, 255, 255), (398, y, 4, 20))
-
         for vehicle in self.vehicles:
             vehicle.draw(screen)
-
         self.traffic_light.draw(screen)
         directions = ["left", "right", "up", "down"]
         for i, direction in enumerate(directions):
             count = self.get_queue_count(direction)
-
             text = self.font.render(
                 f"{direction.capitalize()} Queue: {count}",
                 True,
                 (255, 255, 255)
             )
-            screen.blit(text, (10, 10 + i * 25))
-
+            screen.blit(text, (10, 5 + i * 23))
+        mode_text = self.font.render(
+            f"Mode: {self.traffic_light.mode.upper()}",
+            True, (255, 255, 255)
+        )
+        screen.blit(mode_text, (10, 97))
+        wait_text = self.font.render(
+            f"Average Wait: {self.get_average_wait():.2f}s",
+            True, (255, 255, 255)
+        )
+        screen.blit(wait_text, (10, 120))
+        queue_text = self.font.render(
+            f"Total Queue: {self.get_total_queue()}",
+            True, (255, 255, 255)
+        )
+        screen.blit(queue_text, (10, 143))
+        passed_text = self.font.render(
+            f"Vehicles Passed: {self.total_vehicles_passed}",
+            True, (255, 255, 255)
+        )
+        screen.blit(passed_text, (10, 166))
+        avg_queue_text = self.font.render(
+            f"Average Queue: {self.get_average_queue():.1f}",
+            True, (255, 255, 255)
+            )
+        screen.blit(avg_queue_text, (10, 189))
 class TrafficLight:
     def __init__(self, x, y):
         self.x = x
         self.y = y
         self.phase = "horizontal_green"
         self.timer = 0
-
+        self.mode = "adaptive"
         self.phase_durations = {
             "horizontal_green": 180,
             "horizontal_yellow": 60,
@@ -307,14 +385,18 @@ class TrafficLight:
 
     def update(self, intersection_clear, horizontal_queue, vertical_queue):
         if self.timer == 0:
-            if self.phase == "horizontal_green":
-                self.phase_durations["horizontal_green"] = max(
-                    180, min(horizontal_queue * 60, 600)
-                )
-            elif self.phase == "vertical_green":
-                self.phase_durations["vertical_green"] = max(
-                    180, min(vertical_queue * 60, 600)
-                )
+            if self.mode == "adaptive":
+                if self.phase == "horizontal_green":
+                    self.phase_durations["horizontal_green"] = max(
+                        180, min(horizontal_queue * 60, 600)
+                    )
+        elif self.phase == "vertical_green":
+            self.phase_durations["vertical_green"] = max(
+                180, min(vertical_queue * 60, 600)
+            )
+        elif self.mode == "static":
+            self.phase_durations["horizontal_green"] = 180
+            self.phase_durations["vertical_green"] = 180
         self.timer += 1
         if self.timer >= self.phase_durations[self.phase]:
             if self.phase in [
@@ -384,6 +466,24 @@ while running:
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
+
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_s:
+                traffic_light.mode = "static"
+            elif event.key == pygame.K_a:
+                traffic_light.mode = "adaptive"
+            elif event.key == pygame.K_1:
+                intersection.spawn_interval = 180
+                print("Low Traffic")
+            elif event.key == pygame.K_2:
+                intersection.spawn_interval = 90
+                print("Medium Traffic")
+            elif event.key == pygame.K_3:
+                intersection.spawn_interval = 45
+                print("High Traffic")
+            if event.key == pygame.K_e:
+                intersection.save_results()
+                print("Results saved!")
     screen.fill((0, 0, 0))
     intersection.update()
     intersection.draw(screen)
